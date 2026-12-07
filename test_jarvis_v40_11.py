@@ -1,7 +1,7 @@
 import ast, unittest
 from pathlib import Path
 from unittest.mock import Mock
-source=Path(__file__).with_name('jarvis_online_v40_11.py').read_text()
+source=Path(__file__).with_name('jarvis_online_v40_11.py').read_text(encoding="utf-8")
 node=next(n for n in ast.parse(source).body if isinstance(n,ast.FunctionDef) and n.name=='process_turn')
 class Tests(unittest.TestCase):
     def setUp(self):
