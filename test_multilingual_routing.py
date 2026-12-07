@@ -6,7 +6,7 @@ from pathlib import Path
 class RoutingTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        tree = ast.parse(Path(__file__).with_name('jarvis_online_v40_11.py').read_text())
+        tree = ast.parse(Path(__file__).with_name('jarvis_online_v40_11.py').read_text(encoding="utf-8"))
         names = {'is_time_question', 'contains_any', 'needs_search'}
         ns = {'re': re}
         exec(compile(ast.Module(body=[n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name in names], type_ignores=[]), 'routing', 'exec'), ns)
