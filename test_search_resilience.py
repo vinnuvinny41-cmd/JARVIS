@@ -6,7 +6,7 @@ from urllib.parse import urlparse
 
 class SearchResilience(unittest.TestCase):
     def search(self, rows):
-        tree = ast.parse(Path(__file__).with_name('jarvis_online_v40_11.py').read_text())
+        tree = ast.parse(Path(__file__).with_name('jarvis_online_v40_11.py').read_text(encoding="utf-8"))
         node = next(n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name == 'internet_search')
         ddgs = Mock()
         ddgs.return_value.text.return_value = rows
