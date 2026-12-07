@@ -1,0 +1,12 @@
+requests
+ddgs
+sounddevice
+faster-whisper
+edge-tts
+pygame
+
+pyttsx3; sys_platform == "win32"
+
+scipy
+
+numpy
