@@ -50,7 +50,7 @@ The project aims to make personal AI assistants more accessible, customizable, a
 
 1. Download or clone this repository.
 2. Install Python and Ollama.
-3. Ensure the required local model is configured.
+3. Open PowerShell and run `ollama list`. If you already have a model named `jarvis`, continue. For a fresh install, run `ollama pull qwen2.5:3b`, then `ollama cp qwen2.5:3b jarvis`.
 4. Run `setup_windows.bat`.
 5. Run `start_windows.bat`.
 
@@ -96,7 +96,7 @@ python -m unittest discover -v
 - [ ] Native Android application
 - [ ] Secure cross-device synchronization
 - [ ] Wake-word detection
-- [ ] Automated CI/CD pipeline
+- [x] Automated Windows tests on Python 3.11 and 3.12
 - [ ] Stable public release
 
 ## Contributing
