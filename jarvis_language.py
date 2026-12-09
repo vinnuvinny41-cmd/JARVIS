@@ -21,6 +21,15 @@ HINGLISH_WORDS = {
 AMBIGUOUS_WORDS = {"par", "pe", "ho", "ni", "kon", "kar", "kr", "hai", "baj"}
 
 
+# Distinctive Roman Telugu cues; avoid common English words such as "name".
+ROMAN_TELUGU_WORDS = {
+    "nuvvu", "nenu", "naaku", "naku", "cheppu", "cheppandi",
+    "unnavu", "unnaru", "unnanu", "emiti", "enduku", "ekkada",
+    "eppudu", "chestunnavu", "chestunnaru", "kavali", "vaddu",
+    "teliyadu", "bagunnanu", "bagunnava", "meeru", "cheyyi",
+}
+
+
 def detect_language(message):
     text = message.strip()
 
@@ -34,6 +43,9 @@ def detect_language(message):
         return "Hindi"
 
     words = re.findall(r"[a-zA-Z]+", text.lower())
+
+    if set(words) & ROMAN_TELUGU_WORDS:
+        return "Telugu"
 
     if any(word in HINGLISH_WORDS - AMBIGUOUS_WORDS for word in words) or (len(set(words) & AMBIGUOUS_WORDS) >= 2):
         return "Hinglish"
