@@ -7,6 +7,7 @@ on:
   pull_request:
     branches: [main]
   workflow_dispatch:
+  workflow_call:
 
 permissions:
   contents: read
@@ -23,12 +24,12 @@ jobs:
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           persist-credentials: false
 
       - name: Set up Python
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
         with:
           python-version: ${{ matrix.python-version }}
 
@@ -37,6 +38,18 @@ jobs:
           python -m pip install --upgrade pip
           python -m pip install -r requirements.txt
           python -m pip check
+
+      - name: Audit resolved Python dependencies
+        shell: pwsh
+        run: |
+          $packages = python -c "import sysconfig; print(sysconfig.get_path('purelib'))"
+          $auditEnv = Join-Path $env:RUNNER_TEMP 'jarvis-dependency-audit'
+          python -m venv $auditEnv
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $auditPython = Join-Path $auditEnv 'Scripts/python.exe'
+          & $auditPython -m pip install pip-audit
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          & $auditPython -m pip_audit --strict --path $packages
 
       - name: Validate Python syntax
         run: python -m compileall -q .
