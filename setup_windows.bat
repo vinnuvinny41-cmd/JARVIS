@@ -9,6 +9,11 @@ if not exist ".venv\Scripts\python.exe" (
     )
 )
 if not exist ".venv\Scripts\python.exe" goto fail
+".venv\Scripts\python.exe" -c "import sys; sys.exit(sys.version_info[:2] not in [(3,11),(3,12)])"
+if errorlevel 1 (
+    echo Existing .venv requires Python 3.11 or 3.12. Rename .venv and rerun setup.
+    goto fail
+)
 ".venv\Scripts\python.exe" -m pip install -r requirements.txt
 if errorlevel 1 goto fail
 ".venv\Scripts\python.exe" jarvis_doctor.py
