@@ -27,14 +27,28 @@ def main():
     args = parser.parse_args()
     import sounddevice as sd
     if args.list:
-        for index, name in VoiceInput.input_devices():
-            print(f'{index}: {name}')
-        return
-    print(f'Speak normally for {args.seconds} seconds...', flush=True)
-    audio = VoiceInput(seconds=args.seconds, device=args.device)._record(sd)
-    print(json.dumps(signal_report(audio), indent=2))
+        devices = VoiceInput.input_devices()
+        default = sd.default.device[0]
+        for index, name in devices:
+            suffix = ' (default input)' if index == default else ''
+            print(f'{index}: {name}{suffix}')
+        if not devices:
+            print('No microphone inputs found. Check Windows Sound settings.')
+        return int(not devices)
+    if args.device is not None and args.device not in dict(VoiceInput.input_devices()):
+        parser.error('Choose an available input index from --list.')
+    try:
+        print(f'Speak normally for {args.seconds} seconds...', flush=True)
+        audio = VoiceInput(seconds=args.seconds, device=args.device)._record(sd)
+        report = signal_report(audio)
+    except (sd.PortAudioError, OSError, RuntimeError, ValueError) as exc:
+        print(f'Microphone check failed: {exc}')
+        print('Check Windows microphone access for desktop apps and try an input from --list.')
+        return 1
+    print(json.dumps(report, indent=2))
     print('Signal metrics only; speech recognition accuracy is not measured.')
+    return int(report['below_jarvis_peak_threshold'] or report['possible_clipping'])
 
 
 if __name__ == '__main__':
-    main()
+    raise SystemExit(main())

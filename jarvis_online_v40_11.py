@@ -777,10 +777,7 @@ def _norm_match(text):
 
 def _windows_start(target):
     """Ask Windows shell to resolve an installed app or registered URI."""
-    # start.exe is preferable to shell=True because the arguments are explicit.
-    subprocess.Popen(["cmd", "/c", "start", "", target],
-                     stdout=subprocess.DEVNULL,
-                     stderr=subprocess.DEVNULL)
+    os.startfile(target)
 
 
 # =========================================================

@@ -3,6 +3,20 @@ from pathlib import Path
 from unittest.mock import Mock
 source=Path(__file__).with_name('jarvis_online_v40_11.py').read_text(encoding="utf-8")
 node=next(n for n in ast.parse(source).body if isinstance(n,ast.FunctionDef) and n.name=='process_turn')
+
+
+class WindowsShellTests(unittest.TestCase):
+    def test_registered_uri_is_passed_intact_to_windows_shell(self):
+        nodes = ast.parse(source).body
+        launcher = next(n for n in nodes if isinstance(n, ast.FunctionDef) and n.name == '_windows_start')
+        shell = Mock()
+        namespace = {'os': shell}
+        exec(compile(ast.Module(body=[launcher], type_ignores=[]), 'core', 'exec'), namespace)
+        uri = 'ms-settings:display'
+        namespace['_windows_start'](uri)
+        shell.startfile.assert_called_once_with(uri)
+
+
 class Tests(unittest.TestCase):
     def setUp(self):
         self.ns={k:Mock() for k in ['detect_language','deterministic_identity','is_time_question','answer_time_question','local_action','_v34_expand_followup_query','needs_search','internet_search','ask_ollama']}
