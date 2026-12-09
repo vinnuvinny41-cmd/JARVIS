@@ -29,3 +29,22 @@ class RoutingTests(unittest.TestCase):
         self.assertTrue(self.search('ఈ విషయం సెర్చ్ చేయి'))
     def test_static(self):
         self.assertFalse(self.search('Explain photosynthesis'))
+
+
+class LanguageDetectionTests(unittest.TestCase):
+    def test_language_and_speech_routing(self):
+        from jarvis_language import detect_language, speech_language
+        cases = [
+            ("Nuvvu ela unnavu?", "Telugu", "te"),
+            ("Naaku cheppu", "Telugu", "te"),
+            ("మీరు ఎలా ఉన్నారు?", "Telugu", "te"),
+            ("Tum kaise ho?", "Hinglish", "hi"),
+            ("आप कैसे हैं?", "Hindi", "hi"),
+            ("What is your name?", "English", "en"),
+            ("on par", "English", "en"),
+            ("", "English", "en"),
+        ]
+        for query, language, speech in cases:
+            with self.subTest(query=query):
+                self.assertEqual(detect_language(query), language)
+                self.assertEqual(speech_language(query), speech)
