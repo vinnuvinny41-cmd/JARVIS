@@ -56,3 +56,6 @@ jobs:
 
       - name: Run automated tests
         run: python -m unittest discover -v
+
+      - name: Run built-in CLI self-test
+        run: python -X utf8 jarvis_online_v40_11.py --test

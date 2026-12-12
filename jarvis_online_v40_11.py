@@ -3918,8 +3918,12 @@ def v40_8_self_test():
         r"^(?:please\s+)?(?:close|band|bnd)\s+(?:the\s+)?(?:current\s+)?file\s+(?:in|inside)\s+(.+)$",
         "close file in jarvis", re.I)))
     t("WhatsApp readiness helper present", callable(_whatsapp_page_state))
-    t("WhatsApp readiness has login fallbacks", all(x in _whatsapp_page_state.__code__.co_consts for x in (
-        "scan to log in", "link with phone number", "link a device")))
+    # Test the page-state behavior without launching a browser or signing in.
+    from unittest.mock import Mock
+    for marker in ("Scan to log in", "Link with phone number", "Link a device"):
+        page = Mock(url="https://web.whatsapp.com/")
+        page.locator.return_value.inner_text.return_value = marker
+        t("WhatsApp login detection: " + marker, _whatsapp_page_state(page)[0] == "login")
     t("WhatsApp readiness timeout is 30s", "timeout_ms=30000" in _wait_for_whatsapp_ready.__code__.co_varnames or _wait_for_whatsapp_ready.__defaults__ == (30000,))
     t("WhatsApp diagnostic helper present", callable(_whatsapp_diagnostic))
     print("")
