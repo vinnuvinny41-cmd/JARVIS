@@ -1,9 +1,20 @@
-"""Optional push-to-record multilingual speech recognition, lazy CPU model."""
+"""Optional push-to-record speech recognition with local backends."""
+import os
+
+from jarvis_vosk import VoskBackend
+
+
+class QuietInputError(RuntimeError):
+    """The input device worked, but the recorded chunk was too quiet."""
+
+
 class VoiceInput:
     def __init__(self, model='small', seconds=6, device=None, language=None):
         self.model_name, self.seconds, self.device = model, seconds, device
         self.model = None
         self.language = language
+        vosk_path = os.environ.get('JARVIS_VOSK_MODEL')
+        self.vosk = VoskBackend(vosk_path, os.environ.get('JARVIS_VOSK_LANGUAGE')) if vosk_path else None
     @staticmethod
     def input_devices():
         """Return input-capable PortAudio devices with their actual indices."""
@@ -45,10 +56,15 @@ class VoiceInput:
 
     def transcribe(self):
         import sounddevice as sd
-        from faster_whisper import WhisperModel
+        if self.vosk is not None:
+            self.vosk.prepare(self.language)
+        else:
+            from faster_whisper import WhisperModel
         audio = self._record(sd)
         if float(abs(audio).max()) < 0.003:
-            raise RuntimeError('Microphone input too quiet; check input device.')
+            raise QuietInputError('Microphone input too quiet; check input device.')
+        if self.vosk is not None:
+            return self.vosk.decode(audio)
         if self.model is None:
             self.model = WhisperModel(self.model_name, device='cpu', compute_type='int8')
         segments, _ = self.model.transcribe(audio, task='transcribe', vad_filter=True, beam_size=3, language=self.language)

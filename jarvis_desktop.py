@@ -2,8 +2,9 @@
 import queue
 import threading
 import tkinter as tk
-from tkinter import ttk
+from tkinter import messagebox, ttk
 from tkinter.scrolledtext import ScrolledText
+from jarvis_wake import WakePhraseCapture, WakePhraseNotice
 
 def recording_blocked(busy, button_state, draft):
     """Protect unsent text and prevent overlapping recordings."""
@@ -12,6 +13,16 @@ def recording_blocked(busy, button_state, draft):
     if draft.strip():
         return 'draft'
     return None
+
+
+def submit_reviewed_turn(session, text, request_actions, confirm, speaker=None):
+    """Submit ordinary chat directly; bind PC consent to this exact draft."""
+    text = text.strip()
+    if not text or session.lock.locked():
+        return False
+    if request_actions and not confirm(text):
+        return False
+    return session.submit(text, allow_actions=bool(request_actions), speaker=speaker)
 
 class Session:
     def __init__(self, engine):
@@ -31,16 +42,18 @@ class Session:
             return False
         return True
 
-    def listen(self, recognizer):
+    def listen(self, recognizer, status='Recording / transcribing…'):
         if not self.lock.acquire(blocking=False):
             return False
         def work():
             try:
-                self.events.put(('status', 'Recording / transcribing…'))
+                self.events.put(('status', status))
                 text = recognizer.transcribe().strip()
                 if not text:
                     raise RuntimeError('No speech recognized. Try again.')
                 self.events.put(('transcript', text))
+            except WakePhraseNotice as exc:
+                self.events.put(('voice_notice', str(exc)))
             except Exception as exc:
                 self.events.put(('error', str(exc)))
             finally:
@@ -87,7 +100,7 @@ def main():
     log.pack(fill='both', expand=True, padx=16, pady=16)
     status = tk.StringVar(value='Ready')
     actions = tk.BooleanVar(value=False)
-    ttk.Checkbutton(root, text='Allow PC actions for next typed message', variable=actions).pack(anchor='w', padx=16)
+    ttk.Checkbutton(root, text='Request PC actions for this message', variable=actions).pack(anchor='w', padx=16)
     remember = tk.BooleanVar(value=False)
     def toggle_memory():
         if session.lock.locked():
@@ -122,8 +135,22 @@ def main():
     def send(event=None):
         text = entry.get().strip()
         if session.lock.locked() or str(send_button.cget('state')) == 'disabled': return
-        if session.submit(text, actions.get(), ({'offline': OfflineSpeech, 'online': SpeechOutput}[speech_mode.get()](speech_language.get()) if speech_mode.get() != 'off' else None)):
-            actions.set(False); append('You: '+text); entry.delete(0,'end'); send_button.configure(state='disabled'); mic_button.configure(state='disabled'); status.set('Working…')
+        request_actions = actions.get()
+        actions.set(False)
+        def confirm(draft):
+            approved = messagebox.askokcancel(
+                'Allow this PC action?',
+                'Only allow actions if you trust the message below.',
+                detail=draft, default=messagebox.CANCEL, parent=root,
+            )
+            if not approved:
+                status.set('PC action canceled. Your draft was kept.')
+            return approved
+        speech_factory = {'offline': OfflineSpeech, 'online': SpeechOutput}.get(speech_mode.get())
+        speaker = speech_factory(speech_language.get()) if text and speech_factory else None
+        if submit_reviewed_turn(session, text, request_actions, confirm, speaker):
+            append('You: '+text); entry.delete(0,'end'); send_button.configure(state='disabled'); mic_button.configure(state='disabled'); status.set('Working…')
+            wake_button.configure(state='disabled')
     send_button = ttk.Button(root, text='Send', command=send)
     send_button.pack(pady=4)
     ttk.Label(root, text='Microphone language (Hindi for Hinglish speech)').pack(anchor='w', padx=16)
@@ -151,36 +178,65 @@ def main():
     duration = tk.StringVar(value='6')
     ttk.Label(root, text='Recording duration (seconds)').pack(anchor='w', padx=16)
     ttk.Combobox(root, textvariable=duration, values=('3','6','12','20'), state='readonly', width=8).pack(anchor='w', padx=16)
-    def listen():
+    active_wake = None
+    last_voice_notice = None
+    def listen(wake=False):
+        nonlocal active_wake, last_voice_notice
+        if wake and active_wake is not None:
+            active_wake.stop()
+            wake_button.configure(state='disabled')
+            status.set('Stopping after the current audio chunk…')
+            return
         blocked = recording_blocked(session.lock.locked(), str(mic_button.cget('state')), entry.get())
         if blocked == 'busy': return
         if blocked == 'draft':
             status.set('Send or clear your draft before recording.'); return
-        voice.seconds = int(duration.get())
+        voice.seconds = 6 if wake else int(duration.get())
         voice.device = devices.get(device_choice.get())
         voice.language = None if input_language.get() == 'auto' else input_language.get()
-        if session.listen(voice):
+        capture = WakePhraseCapture(voice) if wake else None
+        note = 'Listening locally: say “Jarvis” and your request together…' if wake else 'Recording / transcribing…'
+        if session.listen(capture or voice, status=note):
+            active_wake = capture
+            last_voice_notice = None
             actions.set(False)
             entry.configure(state='disabled')
             send_button.configure(state='disabled')
             mic_button.configure(state='disabled')
-    mic_button = ttk.Button(root, text='Record voice (review before sending)', command=listen)
-    mic_button.pack(pady=4)
+            wake_button.configure(text='Stop listening' if wake else 'Listen for “Jarvis”',
+                                  state='normal' if wake else 'disabled')
+    mic_controls = ttk.Frame(root)
+    mic_controls.pack(pady=4)
+    mic_button = ttk.Button(mic_controls, text='Record voice (review before sending)', command=listen)
+    mic_button.pack(side='left', padx=4)
+    wake_button = ttk.Button(mic_controls, text='Listen for “Jarvis”', command=lambda: listen(wake=True))
+    wake_button.pack(side='left', padx=4)
     ttk.Label(root, textvariable=status).pack(pady=8)
     entry.bind('<Return>', send)
     def poll():
+        nonlocal active_wake, last_voice_notice
         while True:
             try: kind, value = session.events.get_nowait()
             except queue.Empty: break
             if kind == 'status': status.set(value)
             elif kind == 'answer': append('JARVIS: '+str(value))
             elif kind == 'transcript':
-                actions.set(False); entry.configure(state='normal'); entry.delete(0,'end'); entry.insert(0,value)
+                if active_wake is None or not active_wake.stopped.is_set():
+                    actions.set(False); entry.configure(state='normal'); entry.delete(0,'end'); entry.insert(0,value)
+                    last_voice_notice = 'Review the voice draft before sending.'
+                else:
+                    last_voice_notice = 'Wake phrase listening stopped.'
+            elif kind == 'voice_notice': last_voice_notice = value
             elif kind == 'error': append('Error: '+value)
             elif kind == 'done' and not session.lock.locked():
-                status.set('Ready'); entry.configure(state='normal'); send_button.configure(state='normal'); mic_button.configure(state='normal')
+                status.set(last_voice_notice or 'Ready')
+                active_wake = last_voice_notice = None
+                entry.configure(state='normal'); send_button.configure(state='normal'); mic_button.configure(state='normal')
+                wake_button.configure(text='Listen for “Jarvis”', state='normal')
         root.after(80, poll)
     def close():
+        if active_wake is not None:
+            active_wake.stop()
         if session.lock.locked():
             status.set('Wait for the current request before closing.'); return
         try: _cleanup_wa_session()

@@ -10,3 +10,6 @@ pyttsx3; sys_platform == "win32"
 scipy
 
 numpy
+
+# Upgrade the outdated setuptools bundled in Python 3.11 environments.
+setuptools>=84.1.0; python_version == "3.11"
