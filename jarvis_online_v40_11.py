@@ -3734,11 +3734,11 @@ def _v34_expand_followup_query(user_message, history):
 
     return f"{subject} {current}".strip()
 
-def process_turn(user, history, *, allow_actions=True, on_status=None):
+def process_turn(user, history, *, allow_actions=False, on_status=None):
     """Shared synchronous core for CLI and future GUI/voice adapters.
 
     Call serially from a worker thread for GUI use. History is caller-owned.
-    Set allow_actions=False for unconfirmed voice or remote input.
+    Set allow_actions=True only after local confirmation for this exact turn.
     """
     user = user.strip()
     if not user:
@@ -3747,7 +3747,7 @@ def process_turn(user, history, *, allow_actions=True, on_status=None):
     answer = deterministic_identity(user, language)
     if not answer and is_time_question(user):
         answer = answer_time_question(user, language)
-    if not answer and allow_actions:
+    if not answer and allow_actions is True:
         answer = local_action(user, language)
     if not answer:
         search_data = ""
@@ -3764,9 +3764,17 @@ def process_turn(user, history, *, allow_actions=True, on_status=None):
     return answer
 
 
+def parse_terminal_turn(user, interactive):
+    """Allow the /pc prefix only from an interactive local terminal."""
+    if interactive and user.startswith('/pc '):
+        return user[4:].strip(), True
+    return user, False
+
+
 def main():
     print("JARVIS ONLINE v40.11 | Ollama + Search + PC actions")
     print("Hindi | English | Hinglish | Telugu | Type exit to close.")
+    print("To allow a PC action for one message, type /pc followed by the command.")
     history = []
     try:
         while True:
@@ -3774,7 +3782,9 @@ def main():
                 user = input("YOU: ").strip()
                 if user.lower() in {"exit", "quit", "bye"}:
                     break
-                answer = process_turn(user, history, on_status=lambda msg: print("JARVIS: " + msg))
+                user, allow_actions = parse_terminal_turn(user, sys.stdin.isatty())
+                answer = process_turn(user, history, allow_actions=allow_actions,
+                                      on_status=lambda msg: print("JARVIS: " + msg))
                 if answer is not None:
                     print(f"\nJARVIS: {answer}\n")
             except (KeyboardInterrupt, EOFError):

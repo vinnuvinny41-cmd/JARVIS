@@ -1,4 +1,10 @@
 """Optional push-to-record multilingual speech recognition, lazy CPU model."""
+
+
+class QuietInputError(RuntimeError):
+    """The input device worked, but the recorded chunk was too quiet."""
+
+
 class VoiceInput:
     def __init__(self, model='small', seconds=6, device=None, language=None):
         self.model_name, self.seconds, self.device = model, seconds, device
@@ -48,7 +54,7 @@ class VoiceInput:
         from faster_whisper import WhisperModel
         audio = self._record(sd)
         if float(abs(audio).max()) < 0.003:
-            raise RuntimeError('Microphone input too quiet; check input device.')
+            raise QuietInputError('Microphone input too quiet; check input device.')
         if self.model is None:
             self.model = WhisperModel(self.model_name, device='cpu', compute_type='int8')
         segments, _ = self.model.transcribe(audio, task='transcribe', vad_filter=True, beam_size=3, language=self.language)

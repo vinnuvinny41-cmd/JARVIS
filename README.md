@@ -124,11 +124,28 @@ publishing a stable GitHub Release, verify interactive first launch on
 Windows, physical microphone capture, speech transcription, playback, and
 Ollama GPU residency. Attach the tested EXE and its checksum to the release.
 
+### Optional wake phrase
+
+Choose your microphone and click **Listen for “Jarvis”**. Say “Jarvis” and your
+request in the same phrase, for example, “Jarvis, what time is it?” This mode
+records up to four six-second chunks and transcribes them locally with Whisper.
+Model loading and transcription can take additional time. The first run may
+download the Whisper model. Click **Stop listening** to discard the current
+result and prevent another recording. A match fills the draft only; it never
+sends the request or runs an action on its own. Listening is off on launch and
+does not run in the background. Short phrases can be missed at chunk boundaries;
+use the regular Record voice button if that happens.
+
 ## Privacy and Security
 
 - Local AI inference through Ollama.
 - Optional conversation memory stored locally.
 - Online speech and web search require external services.
+- PC actions are off by default. In the desktop app, select **Request PC actions
+  for this message**, send, and confirm the exact draft. Recorded speech remains
+  a draft until reviewed. Canceling keeps the draft and sends nothing.
+- In the interactive terminal, prefix a single command with `/pc ` (for example,
+  `/pc open calculator`). Piped input and remote chat cannot authorize PC actions.
 - Remote chat is restricted to loopback by default.
 - Do not expose the remote service directly to the internet.
 - Never commit API keys, passwords, or personal credentials.
@@ -145,7 +162,7 @@ Ollama GPU residency. Attach the tested EXE and its checksum to the release.
 - [ ] Advanced desktop automation
 - [ ] Native Android application
 - [ ] Secure cross-device synchronization
-- [ ] Wake-word detection
+- [ ] Validate opt-in wake phrase on Windows microphones
 - [x] Automated Windows tests on Python 3.11 and 3.12
 - [ ] Stable public release
 
