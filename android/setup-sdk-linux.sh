@@ -12,9 +12,9 @@ install_archive() {
     local archive="$1" digest="$2" subdir="$3" dest="$4" source="$5"
     [[ ! -d "$dest" ]] || return 0
     if [[ ! -f "$cache/$archive" ]]; then
-        curl -fLsS --retry 2 --max-time 240 "https://dl.google.com/android/repository/$source" -o "$tmp/$archive"
-        printf '%s  %s\n' "$digest" "$tmp/$archive" | sha1sum --check
-        mv -- "$tmp/$archive" "$cache/$archive"
+        curl -fLsS --retry 2 --max-time 240 "https://dl.google.com/android/repository/$source" -o "$tmp/$archive.partial"
+        printf '%s  %s\n' "$digest" "$tmp/$archive.partial" | sha1sum --check
+        mv -- "$tmp/$archive.partial" "$cache/$archive"
     fi
     printf '%s  %s\n' "$digest" "$cache/$archive" | sha1sum --check
     mkdir -p -- "$tmp/$subdir"
