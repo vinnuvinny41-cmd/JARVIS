@@ -96,7 +96,7 @@ def main():
     input_language = tk.StringVar(value='auto')
     from jarvis_memory import Memory
     memory = Memory()
-    log = ScrolledText(root, wrap='word', state='disabled', font=('Segoe UI', 12))
+    log = ScrolledText(root, height=5, wrap='word', state='disabled', font=('Segoe UI', 12))
     log.pack(fill='both', expand=True, padx=16, pady=16)
     status = tk.StringVar(value='Ready')
     actions = tk.BooleanVar(value=False)

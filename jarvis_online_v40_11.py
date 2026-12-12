@@ -254,6 +254,18 @@ def clean_search_query(message):
 def is_time_question(message):
     text = message.lower().strip()
 
+    # Spoken Hindi may end with a danda or omit the final "hai/hain".
+    clock_query = re.sub(r"[\u200b-\u200d\ufeff]", "", text)
+    clock_query = re.sub(r"[?!.।॥\s]+$", "", clock_query)
+    hindi_clock = (
+        r"^(?:(?:jarvis|जार्विस|जारविस)[,\s]+)?(?:अभी\s+)?"
+        r"(?:कितने\s+बजे(?:\s+(?:हैं|है|हुआ|हुए)(?:\s+हैं)?)?"
+        r"|(?:समय|टाइम)\s+क्या(?:\s+है)?"
+        r"|क्या\s+(?:समय|टाइम)(?:\s+हुआ)?(?:\s+है)?)$"
+    )
+    if re.fullmatch(hindi_clock, clock_query):
+        return True
+
     time_signals = [
         r"\bwhat time\b",
         r"\bcurrent time\b",
@@ -355,7 +367,12 @@ def answer_time_question(message, language):
     if language == "Hinglish":
         return f"Abhi {now['time_12']} baje hain."
     if language == "Hindi":
-        return f"अभी {now['time_12']} बजे हैं।"
+        stamp = now['datetime']
+        hour = stamp.hour
+        period = "रात" if hour < 5 or hour >= 20 else "सुबह" if hour < 12 else "दोपहर" if hour < 16 else "शाम"
+        if not stamp.minute:
+            return f"अभी {period} के {hour % 12 or 12} बजे हैं।"
+        return f"अभी {period} के {hour % 12 or 12} बजकर {stamp.minute} मिनट हैं।"
     if language == "Telugu":
         return f"ఇప్పుడు సమయం {now['time_12']}."
     return f"The current time is {now['time_12']}."
