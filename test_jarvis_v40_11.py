@@ -3,6 +3,32 @@ from pathlib import Path
 from unittest.mock import Mock
 source=Path(__file__).with_name('jarvis_online_v40_11.py').read_text(encoding="utf-8")
 node=next(n for n in ast.parse(source).body if isinstance(n,ast.FunctionDef) and n.name=='process_turn')
+
+
+class WindowsShellTests(unittest.TestCase):
+    def test_registered_uri_is_passed_intact_to_windows_shell(self):
+        nodes = ast.parse(source).body
+        launcher = next(n for n in nodes if isinstance(n, ast.FunctionDef) and n.name == '_windows_start')
+        shell = Mock()
+        namespace = {'os': shell}
+        exec(compile(ast.Module(body=[launcher], type_ignores=[]), 'core', 'exec'), namespace)
+        uri = 'ms-settings:display'
+        namespace['_windows_start'](uri)
+        shell.startfile.assert_called_once_with(uri)
+
+
+class TerminalConsentTests(unittest.TestCase):
+    def test_pc_prefix_is_per_turn_and_requires_interactive_input(self):
+        terminal = next(n for n in ast.parse(source).body
+                        if isinstance(n, ast.FunctionDef) and n.name == 'parse_terminal_turn')
+        namespace = {}
+        exec(compile(ast.Module(body=[terminal], type_ignores=[]), 'terminal', 'exec'), namespace)
+        parse = namespace['parse_terminal_turn']
+        self.assertEqual(parse('/pc open calculator', True), ('open calculator', True))
+        self.assertEqual(parse('open calculator', True), ('open calculator', False))
+        self.assertEqual(parse('/pc open calculator', False), ('/pc open calculator', False))
+
+
 class Tests(unittest.TestCase):
     def setUp(self):
         self.ns={k:Mock() for k in ['detect_language','deterministic_identity','is_time_question','answer_time_question','local_action','_v34_expand_followup_query','needs_search','internet_search','ask_ollama']}
@@ -18,7 +44,11 @@ class Tests(unittest.TestCase):
     def test_time(self):
         self.ns['is_time_question'].return_value=True; self.run_turn('time',self.history); self.ns['answer_time_question'].assert_called_once(); self.ns['ask_ollama'].assert_not_called()
     def test_action(self):
-        self.ns['local_action'].return_value='opened'; self.assertEqual(self.run_turn('open',self.history),'opened'); self.ns['ask_ollama'].assert_not_called()
+        self.ns['local_action'].return_value='opened'; self.assertEqual(self.run_turn('open',self.history,allow_actions=True),'opened'); self.ns['ask_ollama'].assert_not_called()
+    def test_core_defaults_to_no_pc_actions(self):
+        self.run_turn('open', self.history)
+        self.run_turn('open', self.history, allow_actions='true')
+        self.ns['local_action'].assert_not_called()
     def test_remote(self):
         self.run_turn('open',self.history,allow_actions=False); self.ns['local_action'].assert_not_called()
     def test_search(self):

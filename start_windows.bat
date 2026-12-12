@@ -12,4 +12,6 @@ if errorlevel 1 (
  exit /b 1
 )
 ".venv\Scripts\python.exe" jarvis_desktop.py
-if errorlevel 1 pause
+set "result=%errorlevel%"
+if not "%result%"=="0" pause
+exit /b %result%

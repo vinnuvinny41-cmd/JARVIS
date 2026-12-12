@@ -1,6 +1,7 @@
 import unittest
+from unittest.mock import Mock, patch
 import numpy as np
-from jarvis_mic_check import signal_report
+from jarvis_mic_check import main, signal_report
 
 class MicCheckTests(unittest.TestCase):
     def test_silence(self):
@@ -19,3 +20,10 @@ class MicCheckTests(unittest.TestCase):
         for samples in ([], [float('nan')], [float('inf')]):
             with self.assertRaises(ValueError):
                 signal_report(samples)
+
+    def test_silent_capture_returns_failure(self):
+        with patch('sys.argv', ['jarvis_mic_check.py', '--seconds', '1']), \
+             patch.dict('sys.modules', {'sounddevice': Mock()}), \
+             patch('jarvis_mic_check.VoiceInput') as voice, patch('builtins.print'):
+            voice.return_value._record.return_value = np.zeros(16000)
+            self.assertEqual(main(), 1)

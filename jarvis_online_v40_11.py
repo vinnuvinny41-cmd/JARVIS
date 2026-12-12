@@ -254,6 +254,18 @@ def clean_search_query(message):
 def is_time_question(message):
     text = message.lower().strip()
 
+    # Spoken Hindi may end with a danda or omit the final "hai/hain".
+    clock_query = re.sub(r"[\u200b-\u200d\ufeff]", "", text)
+    clock_query = re.sub(r"[?!.।॥\s]+$", "", clock_query)
+    hindi_clock = (
+        r"^(?:(?:jarvis|जार्विस|जारविस)[,\s]+)?(?:अभी\s+)?"
+        r"(?:कितने\s+बजे(?:\s+(?:हैं|है|हुआ|हुए)(?:\s+हैं)?)?"
+        r"|(?:समय|टाइम)\s+क्या(?:\s+है)?"
+        r"|क्या\s+(?:समय|टाइम)(?:\s+हुआ)?(?:\s+है)?)$"
+    )
+    if re.fullmatch(hindi_clock, clock_query):
+        return True
+
     time_signals = [
         r"\bwhat time\b",
         r"\bcurrent time\b",
@@ -355,7 +367,12 @@ def answer_time_question(message, language):
     if language == "Hinglish":
         return f"Abhi {now['time_12']} baje hain."
     if language == "Hindi":
-        return f"अभी {now['time_12']} बजे हैं।"
+        stamp = now['datetime']
+        hour = stamp.hour
+        period = "रात" if hour < 5 or hour >= 20 else "सुबह" if hour < 12 else "दोपहर" if hour < 16 else "शाम"
+        if not stamp.minute:
+            return f"अभी {period} के {hour % 12 or 12} बजे हैं।"
+        return f"अभी {period} के {hour % 12 or 12} बजकर {stamp.minute} मिनट हैं।"
     if language == "Telugu":
         return f"ఇప్పుడు సమయం {now['time_12']}."
     return f"The current time is {now['time_12']}."
@@ -777,10 +794,7 @@ def _norm_match(text):
 
 def _windows_start(target):
     """Ask Windows shell to resolve an installed app or registered URI."""
-    # start.exe is preferable to shell=True because the arguments are explicit.
-    subprocess.Popen(["cmd", "/c", "start", "", target],
-                     stdout=subprocess.DEVNULL,
-                     stderr=subprocess.DEVNULL)
+    os.startfile(target)
 
 
 # =========================================================
@@ -3737,11 +3751,11 @@ def _v34_expand_followup_query(user_message, history):
 
     return f"{subject} {current}".strip()
 
-def process_turn(user, history, *, allow_actions=True, on_status=None):
+def process_turn(user, history, *, allow_actions=False, on_status=None):
     """Shared synchronous core for CLI and future GUI/voice adapters.
 
     Call serially from a worker thread for GUI use. History is caller-owned.
-    Set allow_actions=False for unconfirmed voice or remote input.
+    Set allow_actions=True only after local confirmation for this exact turn.
     """
     user = user.strip()
     if not user:
@@ -3750,7 +3764,7 @@ def process_turn(user, history, *, allow_actions=True, on_status=None):
     answer = deterministic_identity(user, language)
     if not answer and is_time_question(user):
         answer = answer_time_question(user, language)
-    if not answer and allow_actions:
+    if not answer and allow_actions is True:
         answer = local_action(user, language)
     if not answer:
         search_data = ""
@@ -3767,9 +3781,17 @@ def process_turn(user, history, *, allow_actions=True, on_status=None):
     return answer
 
 
+def parse_terminal_turn(user, interactive):
+    """Allow the /pc prefix only from an interactive local terminal."""
+    if interactive and user.startswith('/pc '):
+        return user[4:].strip(), True
+    return user, False
+
+
 def main():
     print("JARVIS ONLINE v40.11 | Ollama + Search + PC actions")
     print("Hindi | English | Hinglish | Telugu | Type exit to close.")
+    print("To allow a PC action for one message, type /pc followed by the command.")
     history = []
     try:
         while True:
@@ -3777,7 +3799,9 @@ def main():
                 user = input("YOU: ").strip()
                 if user.lower() in {"exit", "quit", "bye"}:
                     break
-                answer = process_turn(user, history, on_status=lambda msg: print("JARVIS: " + msg))
+                user, allow_actions = parse_terminal_turn(user, sys.stdin.isatty())
+                answer = process_turn(user, history, allow_actions=allow_actions,
+                                      on_status=lambda msg: print("JARVIS: " + msg))
                 if answer is not None:
                     print(f"\nJARVIS: {answer}\n")
             except (KeyboardInterrupt, EOFError):
@@ -3911,8 +3935,12 @@ def v40_8_self_test():
         r"^(?:please\s+)?(?:close|band|bnd)\s+(?:the\s+)?(?:current\s+)?file\s+(?:in|inside)\s+(.+)$",
         "close file in jarvis", re.I)))
     t("WhatsApp readiness helper present", callable(_whatsapp_page_state))
-    t("WhatsApp readiness has login fallbacks", all(x in _whatsapp_page_state.__code__.co_consts for x in (
-        "scan to log in", "link with phone number", "link a device")))
+    # Test the page-state behavior without launching a browser or signing in.
+    from unittest.mock import Mock
+    for marker in ("Scan to log in", "Link with phone number", "Link a device"):
+        page = Mock(url="https://web.whatsapp.com/")
+        page.locator.return_value.inner_text.return_value = marker
+        t("WhatsApp login detection: " + marker, _whatsapp_page_state(page)[0] == "login")
     t("WhatsApp readiness timeout is 30s", "timeout_ms=30000" in _wait_for_whatsapp_ready.__code__.co_varnames or _wait_for_whatsapp_ready.__defaults__ == (30000,))
     t("WhatsApp diagnostic helper present", callable(_whatsapp_diagnostic))
     print("")

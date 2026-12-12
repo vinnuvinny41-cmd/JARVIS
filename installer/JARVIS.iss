@@ -1,7 +1,10 @@
 [Setup]
 AppId=JARVIS.PersonalAssistant
 AppName=JARVIS
-AppVersion=0.2.0-beta
+#ifndef JarvisVersion
+  #define JarvisVersion "0.2.0-rc.1"
+#endif
+AppVersion={#JarvisVersion}
 DefaultDirName={localappdata}\Programs\JARVIS
 DefaultGroupName=JARVIS
 PrivilegesRequired=lowest
@@ -10,12 +13,15 @@ OutputBaseFilename=JARVIS_Setup
 Compression=lzma2
 SolidCompression=yes
 UninstallDisplayName=JARVIS
+ArchitecturesAllowed=x64compatible
+CloseApplications=yes
 
 [Files]
-Source: "..\*.py"; DestDir: "{app}"; Flags: ignoreversion
+Source: "..\jarvis_*.py"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\requirements.txt"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\*.bat"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\README.md"; DestDir: "{app}"; Flags: ignoreversion
+Source: "..\LICENSE"; DestDir: "{app}"; Flags: ignoreversion
 
 [Icons]
 Name: "{group}\JARVIS"; Filename: "{app}\start_windows.bat"; WorkingDir: "{app}"
@@ -26,4 +32,4 @@ Name: "{userdesktop}\JARVIS"; Filename: "{app}\start_windows.bat"; WorkingDir: "
 Name: desktopicon; Description: "Create a desktop shortcut"
 
 [Run]
-Filename: "{app}\setup_windows.bat"; Description: "Configure Python dependencies (requires Python 3.11 or 3.12 and Ollama)"; Flags: postinstall shellexec skipifsilent
+Filename: "{app}\install_and_start_windows.bat"; Description: "Configure and launch JARVIS (requires Python 3.11 or 3.12 and Ollama)"; WorkingDir: "{app}"; Flags: postinstall shellexec skipifsilent
