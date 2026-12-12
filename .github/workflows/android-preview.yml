@@ -32,7 +32,8 @@ jobs:
           JARVIS_JSON_JAR="$jar" bash android/test-bridge.sh
       - name: Compile and verify debug APK
         run: |
-          sdkmanager 'platforms;android-35' 'build-tools;35.0.0'
+          export ANDROID_HOME="$RUNNER_TEMP/jarvis-android-sdk"
+          bash android/setup-sdk-linux.sh
           bash android/build-debug.sh
           cd android/build
           sha256sum --check JARVIS-Companion-debug.apk.sha256
