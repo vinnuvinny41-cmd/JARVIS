@@ -166,6 +166,12 @@ use the regular Record voice button if that happens.
 - [x] Automated Windows tests on Python 3.11 and 3.12
 - [ ] Stable public release
 
+## Android companion preview
+
+The [native Android USB companion](android/README.md) can send text to the
+existing PC bridge without granting PC action permissions. It is a test
+build, not wireless or shared-history sync.
+
 ## Contributing
 
 Contributions, bug reports, and feature suggestions are welcome.
