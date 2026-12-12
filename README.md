@@ -187,3 +187,22 @@ Developed and maintained by [vinnuvinny41-cmd](https://github.com/vinnuvinny41-c
 ---
 
 **JARVIS — Building a smarter, more accessible personal AI assistant.**
+
+### Optional local Vosk speech recognition
+
+The default recognizer is unchanged. To explicitly use a local Vosk model in
+place of Faster Whisper, install the optional `vosk` package in the JARVIS
+environment and set both variables in the terminal that launches the desktop:
+
+```powershell
+$env:JARVIS_VOSK_MODEL = 'C:\path\to\extracted-vosk-model'
+$env:JARVIS_VOSK_LANGUAGE = 'hi'
+```
+
+Use an extracted model you trust from the official [Vosk model list](https://alphacephei.com/vosk/models).
+The language must match the model (`hi`, `en`, or `te`). In the app, set the
+microphone language to Auto or the matching language. Auto uses that model's
+language; it does not detect or switch languages. Vosk does not download any
+model here, and the existing record/review flow still applies. To return to
+Faster Whisper, clear these variables for the launch terminal. No change to
+Windows application security settings is needed.
