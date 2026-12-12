@@ -1,30 +1,117 @@
 name: Windows installer
 on:
   push:
+    tags: ['v*']
     paths:
       - 'installer/**'
       - '*.py'
       - '*.bat'
       - 'requirements.txt'
+      - 'README.md'
+      - 'LICENSE'
       - '.github/workflows/windows-installer.yml'
+  pull_request:
+    branches: [main]
   workflow_dispatch:
 permissions:
   contents: read
 jobs:
   build:
     runs-on: windows-latest
+    timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: '3.12'
       - name: Install Inno Setup
         run: choco install innosetup --yes --no-progress
       - name: Compile installer
         shell: pwsh
         run: |
-          $compiler = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
-          & $compiler installer/JARVIS.iss
+          $compiler = Get-ChildItem "${env:ProgramFiles(x86)}\Inno Setup *\ISCC.exe" |
+            Sort-Object FullName -Descending | Select-Object -First 1
+          if (-not $compiler) { throw 'Inno Setup compiler unavailable' }
+          $version = '0.2.0-rc.1'
+          if ($env:GITHUB_REF -eq 'refs/heads/main' -and $env:GITHUB_EVENT_NAME -eq 'push') {
+            $event = Get-Content -Raw $env:GITHUB_EVENT_PATH | ConvertFrom-Json
+            if (($event.head_commit.message -split "\r?\n")[0] -ceq 'Release JARVIS v0.2.0') {
+              $version = '0.2.0'
+            }
+          }
+          if ($env:GITHUB_REF_TYPE -eq 'tag') {
+            if ($env:GITHUB_REF_NAME -cnotmatch '^v(\d+\.\d+\.\d+(?:-(?:rc|beta)\.\d+)?)$') {
+              throw 'Expected a version tag such as v0.2.0-rc.1'
+            }
+            $version = $Matches[1]
+          }
+          & $compiler.FullName "/DJarvisVersion=$version" installer/JARVIS.iss
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-      - uses: actions/upload-artifact@v4
+      - name: Smoke test install, upgrade, and uninstall
+        shell: pwsh
+        run: |
+          $setup = (Resolve-Path installer/output/JARVIS_Setup.exe).Path
+          $target = Join-Path $env:RUNNER_TEMP 'JARVIS install smoke'
+          $env:PYTHONPYCACHEPREFIX = Join-Path $env:RUNNER_TEMP 'JARVIS bytecode'
+          $flags = '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART'
+          foreach ($attempt in 1..2) {
+            $process = Start-Process -FilePath $setup -ArgumentList "$flags /DIR=`"$target`"" -Wait -PassThru
+            if ($process.ExitCode -ne 0) { throw "Install attempt $attempt failed with $($process.ExitCode)" }
+            foreach ($file in 'install_and_start_windows.bat', 'start_windows.bat', 'setup_windows.bat', 'jarvis_desktop.py', 'requirements.txt', 'LICENSE') {
+              if (-not (Test-Path -LiteralPath (Join-Path $target $file))) { throw "Missing installed file $file" }
+            }
+            if (Get-ChildItem -LiteralPath $target -Filter 'test_*.py') { throw 'Installer contains test files' }
+            python -m compileall -q $target
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          }
+          $uninstaller = Join-Path $target 'unins000.exe'
+          $process = Start-Process -FilePath $uninstaller -ArgumentList $flags -Wait -PassThru
+          if ($process.ExitCode -ne 0 -or (Test-Path $target)) {
+            throw 'Uninstall did not remove the application'
+          }
+      - name: Generate installer checksum
+        shell: pwsh
+        run: |
+          Push-Location installer/output
+          $hash = (Get-FileHash JARVIS_Setup.exe -Algorithm SHA256).Hash.ToLowerInvariant()
+          "$hash  JARVIS_Setup.exe" | Set-Content -Encoding ascii SHA256SUMS.txt
+          Pop-Location
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:
           name: JARVIS-Windows-Installer
-          path: installer/output/JARVIS_Setup.exe
+          path: |
+            installer/output/JARVIS_Setup.exe
+            installer/output/SHA256SUMS.txt
           if-no-files-found: error
+
+  release-regressions:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && startsWith(github.event.head_commit.message, 'Release JARVIS v0.2.0')
+    uses: ./.github/workflows/jarvis-ci.yml
+
+  publish-stable:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && startsWith(github.event.head_commit.message, 'Release JARVIS v0.2.0')
+    needs: [build, release-regressions]
+    runs-on: windows-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
+        with:
+          name: JARVIS-Windows-Installer
+      - name: Verify and publish v0.2.0
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $event = Get-Content -Raw $env:GITHUB_EVENT_PATH | ConvertFrom-Json
+          if (($event.head_commit.message -split "\r?\n")[0] -cne 'Release JARVIS v0.2.0') {
+            throw 'Release requires the exact stable merge title'
+          }
+          $expected = ((Get-Content SHA256SUMS.txt -Raw).Trim() -split '\s+')[0]
+          $actual = (Get-FileHash JARVIS_Setup.exe -Algorithm SHA256).Hash
+          if ($expected -ne $actual) { throw 'Installer SHA-256 mismatch' }
+          $notes = 'Stable Windows desktop release. Requires 64-bit Python 3.11 or 3.12 with Tkinter and Ollama with a jarvis model. Verify SHA256SUMS.txt before running the unsigned installer.'
+          gh release create v0.2.0 JARVIS_Setup.exe SHA256SUMS.txt --repo $env:GITHUB_REPOSITORY --target $env:GITHUB_SHA --title 'JARVIS v0.2.0 for Windows' --notes $notes --latest
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
