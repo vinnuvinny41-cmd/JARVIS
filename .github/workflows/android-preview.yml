@@ -1,0 +1,39 @@
+name: Android USB preview
+
+on:
+  pull_request:
+    branches: [main, phase-3-desktop-consent]
+    paths: ['android/**', 'jarvis_remote.py', '.github/workflows/android-preview.yml']
+  push:
+    branches: [main]
+    paths: ['android/**', 'jarvis_remote.py', '.github/workflows/android-preview.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  preview:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - name: Run Android input-policy checks
+        run: bash android/test.sh
+      - name: Run PC bridge integration
+        run: |
+          set -euo pipefail
+          jar="$RUNNER_TEMP/jarvis-json.jar"
+          curl --fail --silent --show-error --location --max-time 45 \
+            https://repo.maven.apache.org/maven2/org/json/json/20250517/json-20250517.jar --output "$jar"
+          echo "3ea61b2a06e31edf1c91134fe9106b0ebb16628be169f3db75bc7a2b06b45796  $jar" | sha256sum --check
+          JARVIS_JSON_JAR="$jar" bash android/test-bridge.sh
+      - name: Compile and verify debug APK
+        run: |
+          export ANDROID_HOME="$RUNNER_TEMP/jarvis-android-sdk"
+          bash android/setup-sdk-linux.sh
+          bash android/build-debug.sh
+          cd android/build
+          sha256sum --check JARVIS-Companion-debug.apk.sha256
